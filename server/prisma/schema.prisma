@@ -1,0 +1,303 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  STUDENT
+  ADMIN
+}
+
+enum EnrollmentStatus {
+  ENROLLED
+  IN_PROGRESS
+  COMPLETED
+}
+
+enum ProgressStatus {
+  NOT_STARTED
+  IN_PROGRESS
+  COMPLETED
+}
+
+enum DifficultyLevel {
+  BEGINNER
+  INTERMEDIATE
+  ADVANCED
+}
+
+model User {
+  user_id       String            @id @default(uuid())
+  name          String
+  email         String            @unique
+  password_hash String
+  role          Role              @default(STUDENT)
+  avatar        String?
+  streak_count  Int               @default(0)
+  last_active   DateTime          @default(now())
+  created_at    DateTime          @default(now())
+  updated_at    DateTime          @updatedAt
+
+  profile            StudentProfile?
+  user_skills        UserSkill[]
+  enrollments        Enrollment[]
+  quiz_attempts      QuizAttempt[]
+  challenge_attempts ChallengeAttempt[]
+  progress           Progress[]
+  points             UserPoint[]
+  badges             UserBadge[]
+  leaderboard_entry  Leaderboard?
+
+  @@map("users")
+}
+
+model StudentProfile {
+  profile_id String   @id @default(uuid())
+  user_id    String   @unique
+  college    String?
+  course     String?
+  year       String?
+  bio        String?
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  user User @relation(fields: [user_id], references: [user_id], onDelete: Cascade)
+
+  @@map("student_profiles")
+}
+
+model Skill {
+  skill_id    String   @id @default(uuid())
+  name        String   @unique
+  description String
+  icon        String
+  category    String   @default("Technical")
+  created_at  DateTime @default(now())
+
+  courses     Course[]
+  user_skills UserSkill[]
+
+  @@map("skills")
+}
+
+model UserSkill {
+  user_skill_id String          @id @default(uuid())
+  user_id       String
+  skill_id      String
+  level         DifficultyLevel @default(BEGINNER)
+  created_at    DateTime        @default(now())
+
+  user  User  @relation(fields: [user_id], references: [user_id], onDelete: Cascade)
+  skill Skill @relation(fields: [skill_id], references: [skill_id], onDelete: Cascade)
+
+  @@unique([user_id, skill_id])
+  @@map("user_skills")
+}
+
+model Course {
+  course_id   String          @id @default(uuid())
+  skill_id    String
+  title       String
+  description String
+  level       DifficultyLevel @default(BEGINNER)
+  duration    String
+  instructor  String          @default("SkillQuest Academy")
+  thumbnail   String?
+  rating      Float           @default(4.8)
+  created_at  DateTime        @default(now())
+  updated_at  DateTime        @updatedAt
+
+  skill       Skill        @relation(fields: [skill_id], references: [skill_id], onDelete: Cascade)
+  modules     Module[]
+  enrollments Enrollment[]
+
+  @@map("courses")
+}
+
+model Enrollment {
+  enrollment_id String           @id @default(uuid())
+  user_id       String
+  course_id     String
+  status        EnrollmentStatus @default(ENROLLED)
+  enrolled_at   DateTime         @default(now())
+  completed_at  DateTime?
+
+  user   User   @relation(fields: [user_id], references: [user_id], onDelete: Cascade)
+  course Course @relation(fields: [course_id], references: [course_id], onDelete: Cascade)
+
+  @@unique([user_id, course_id])
+  @@map("enrollments")
+}
+
+model Module {
+  module_id    String   @id @default(uuid())
+  course_id    String
+  title        String
+  content_type String   @default("TEXT_AND_CODE")
+  order_index  Int
+  duration     String   @default("20 mins")
+  content      String   @db.Text
+  video_url    String?
+  created_at   DateTime @default(now())
+  updated_at   DateTime @updatedAt
+
+  course     Course      @relation(fields: [course_id], references: [course_id], onDelete: Cascade)
+  quizzes    Quiz[]
+  challenges Challenge[]
+  progress   Progress[]
+
+  @@map("modules")
+}
+
+model Quiz {
+  quiz_id     String   @id @default(uuid())
+  module_id   String
+  title       String
+  time_limit  Int      @default(300) // Time in seconds (e.g. 5 minutes)
+  xp_reward   Int      @default(100)
+  created_at  DateTime @default(now())
+
+  module    Module        @relation(fields: [module_id], references: [module_id], onDelete: Cascade)
+  questions Question[]
+  attempts  QuizAttempt[]
+
+  @@map("quizzes")
+}
+
+model Question {
+  question_id    String   @id @default(uuid())
+  quiz_id        String
+  question_text  String
+  options        Json     // Array of string options: ["Option A", "Option B", ...]
+  correct_option Int      // Index 0, 1, 2, ...
+  explanation    String?  @db.Text
+  created_at     DateTime @default(now())
+
+  quiz Quiz @relation(fields: [quiz_id], references: [quiz_id], onDelete: Cascade)
+
+  @@map("questions")
+}
+
+model QuizAttempt {
+  attempt_id      String   @id @default(uuid())
+  quiz_id         String
+  user_id         String
+  score           Int
+  total_questions Int
+  xp_earned       Int      @default(0)
+  passed          Boolean  @default(false)
+  attempted_at    DateTime @default(now())
+
+  quiz Quiz @relation(fields: [quiz_id], references: [quiz_id], onDelete: Cascade)
+  user User @relation(fields: [user_id], references: [user_id], onDelete: Cascade)
+
+  @@map("quiz_attempts")
+}
+
+model Challenge {
+  challenge_id String          @id @default(uuid())
+  module_id    String
+  title        String
+  description  String          @db.Text
+  starter_code String          @db.Text
+  test_cases   Json            // Array of test objects [{ input: "...", expected: "..." }]
+  points       Int             @default(150)
+  difficulty   DifficultyLevel @default(BEGINNER)
+  created_at   DateTime        @default(now())
+
+  module   Module             @relation(fields: [module_id], references: [module_id], onDelete: Cascade)
+  attempts ChallengeAttempt[]
+
+  @@map("challenges")
+}
+
+model ChallengeAttempt {
+  attempt_id     String   @id @default(uuid())
+  challenge_id   String
+  user_id        String
+  submitted_code String   @db.Text
+  status         String   @default("PASSED") // PASSED, FAILED, RUNTIME_ERROR
+  score          Int      @default(100)
+  xp_earned      Int      @default(150)
+  attempted_at   DateTime @default(now())
+
+  challenge Challenge @relation(fields: [challenge_id], references: [challenge_id], onDelete: Cascade)
+  user      User      @relation(fields: [user_id], references: [user_id], onDelete: Cascade)
+
+  @@map("challenge_attempts")
+}
+
+model Progress {
+  progress_id         String         @id @default(uuid())
+  user_id             String
+  module_id           String
+  progress_percentage Int            @default(0)
+  status              ProgressStatus @default(NOT_STARTED)
+  completed_at        DateTime?
+  updated_at          DateTime       @updatedAt
+
+  user   User   @relation(fields: [user_id], references: [user_id], onDelete: Cascade)
+  module Module @relation(fields: [module_id], references: [module_id], onDelete: Cascade)
+
+  @@unique([user_id, module_id])
+  @@map("progress")
+}
+
+model UserPoint {
+  point_id   String   @id @default(uuid())
+  user_id    String
+  points     Int
+  reason     String
+  created_at DateTime @default(now())
+
+  user User @relation(fields: [user_id], references: [user_id], onDelete: Cascade)
+
+  @@map("user_points")
+}
+
+model Badge {
+  badge_id        String   @id @default(uuid())
+  name            String   @unique
+  description     String
+  icon            String
+  points_required Int      @default(0)
+  condition_type  String   @default("XP") // XP, STREAK, QUIZ_COUNT, CHALLENGE_COUNT, COURSE_COMPLETE
+  condition_value Int      @default(1)
+  created_at      DateTime @default(now())
+
+  user_badges UserBadge[]
+
+  @@map("badges")
+}
+
+model UserBadge {
+  user_badge_id String   @id @default(uuid())
+  user_id       String
+  badge_id      String
+  earned_at     DateTime @default(now())
+
+  user  User  @relation(fields: [user_id], references: [user_id], onDelete: Cascade)
+  badge Badge @relation(fields: [badge_id], references: [badge_id], onDelete: Cascade)
+
+  @@unique([user_id, badge_id])
+  @@map("user_badges")
+}
+
+model Leaderboard {
+  leaderboard_id String   @id @default(uuid())
+  user_id        String   @unique
+  rank           Int      @default(0)
+  total_xp       Int      @default(0)
+  level          Int      @default(1)
+  weekly_xp      Int      @default(0)
+  monthly_xp     Int      @default(0)
+  updated_at     DateTime @updatedAt
+
+  user User @relation(fields: [user_id], references: [user_id], onDelete: Cascade)
+
+  @@map("leaderboard")
+}

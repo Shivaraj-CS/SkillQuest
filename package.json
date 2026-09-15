@@ -1,0 +1,17 @@
+﻿{
+  "name": "skillquest",
+  "version": "1.0.0",
+  "description": "SkillQuest - A Gamified Student Skill Development and Learning Management Platform",
+  "scripts": {
+    "dev": "concurrently \"npm run server\" \"npm run client\"",
+    "server": "npm --prefix server run dev",
+    "client": "npm --prefix client run dev",
+    "install:all": "npm install && npm --prefix server install && npm --prefix client install",
+    "seed": "npm --prefix server run db:seed"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2"
+  },
+  "author": "SkillQuest Team",
+  "license": "ISC"
+}
